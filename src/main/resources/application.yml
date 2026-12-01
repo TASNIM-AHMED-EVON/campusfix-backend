@@ -33,3 +33,12 @@ management:
     health:
       probes:
         enabled: true
+
+app:
+  jwt:
+    # JWT_SECRET is required and must be at least 32 characters. The app refuses to start without it.
+    secret: ${JWT_SECRET}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  cors:
+    # Comma-separated list of allowed frontend origins (the Netlify URL in production)
+    allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}

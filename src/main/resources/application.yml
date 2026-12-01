@@ -42,3 +42,7 @@ app:
   cors:
     # Comma-separated list of allowed frontend origins (the Netlify URL in production)
     allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:5173}
+  admin:
+    # Optional: creates the first ADMIN account on startup if it does not exist yet
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}

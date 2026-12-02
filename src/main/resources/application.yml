@@ -46,3 +46,8 @@ app:
     # Optional: creates the first ADMIN account on startup if it does not exist yet
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
+  standby:
+    # Optional second database used automatically when the primary is unreachable (see docs/database-failover.md)
+    url: ${STANDBY_DB_URL:}
+    username: ${STANDBY_DB_USERNAME:}
+    password: ${STANDBY_DB_PASSWORD:}

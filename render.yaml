@@ -1,0 +1,43 @@
+# Render Blueprint for the CampusFix backend.
+# Deploys are triggered by GitHub Actions (see .github/workflows/ci-cd.yml) through a deploy hook,
+# so Render itself never deploys a commit whose tests have not passed.
+services:
+  - type: web
+    name: campusfix-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: "off"
+    envVars:
+      # Primary database (Supabase). Use the Session pooler connection string, see docs/deployment.md
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # Standby database (Render Postgres). Leave empty to run without failover
+      - key: STANDBY_DB_URL
+        sync: false
+      - key: STANDBY_DB_USERNAME
+        sync: false
+      - key: STANDBY_DB_PASSWORD
+        sync: false
+      # Security
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRATION_MS
+        value: "86400000"
+      - key: CORS_ALLOWED_ORIGIN
+        sync: false
+      # First admin account, created on startup if it does not exist
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Keeps the JVM inside the small free-plan memory limit
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=70"

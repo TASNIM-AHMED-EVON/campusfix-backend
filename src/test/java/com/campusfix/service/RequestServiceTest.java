@@ -23,6 +23,8 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 
+import org.springframework.context.ApplicationEventPublisher;
+
 import com.campusfix.dto.CreateRequestDto;
 import com.campusfix.dto.RequestResponse;
 import com.campusfix.entity.Category;
@@ -36,10 +38,12 @@ import com.campusfix.enums.Severity;
 import com.campusfix.exception.InvalidStatusTransitionException;
 import com.campusfix.exception.ResourceNotFoundException;
 import com.campusfix.factory.RequestFactory;
+import com.campusfix.observer.RequestStatusChangedEvent;
 import com.campusfix.repository.CategoryRepository;
 import com.campusfix.repository.LocationRepository;
 import com.campusfix.repository.ServiceRequestRepository;
 import com.campusfix.repository.UserRepository;
+import com.campusfix.state.StatusTransition;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -59,6 +63,8 @@ class RequestServiceTest {
     private PriorityService priorityService;
     @Mock
     private RequestLifecycleService lifecycleService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private RequestService service;
@@ -97,6 +103,21 @@ class RequestServiceTest {
 
         when(requestRepository.findById(10L)).thenReturn(Optional.of(request));
         when(requestRepository.save(any(ServiceRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        when(lifecycleService.startWork(any(ServiceRequest.class)))
+                .thenReturn(new StatusTransition(RequestStatus.ASSIGNED, RequestStatus.IN_PROGRESS));
+        when(lifecycleService.resolve(any(ServiceRequest.class), any()))
+                .thenReturn(new StatusTransition(RequestStatus.IN_PROGRESS, RequestStatus.RESOLVED));
+        when(lifecycleService.close(any(ServiceRequest.class)))
+                .thenReturn(new StatusTransition(RequestStatus.RESOLVED, RequestStatus.CLOSED));
+        when(lifecycleService.reopen(any(ServiceRequest.class)))
+                .thenReturn(new StatusTransition(RequestStatus.RESOLVED, RequestStatus.SUBMITTED));
+    }
+
+    private RequestStatusChangedEvent publishedEvent() {
+        ArgumentCaptor<RequestStatusChangedEvent> captor = ArgumentCaptor.forClass(RequestStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        return captor.getValue();
     }
 
     private CreateRequestDto createDto(String floor, String room) {
@@ -301,5 +322,71 @@ class RequestServiceTest {
                 .isInstanceOf(InvalidStatusTransitionException.class);
 
         verify(requestRepository, never()).save(any(ServiceRequest.class));
+    }
+
+    // ---------- events for the Observer classes ----------
+
+    @Test
+    void creatingARequestAnnouncesItWithNoPreviousStatus() {
+        CreateRequestDto dto = createDto("2", "Lab 2");
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(network));
+        when(locationRepository.findFirstByBuildingIgnoreCaseAndFloorIgnoreCaseAndRoomIgnoreCase(
+                "CSE Building", "2", "Lab 2")).thenReturn(Optional.of(lab));
+        when(requestFactory.create(dto, sam, network, lab)).thenReturn(request);
+
+        service.create("sam@campus.edu", dto);
+
+        RequestStatusChangedEvent event = publishedEvent();
+        assertThat(event.from()).isNull();
+        assertThat(event.to()).isEqualTo(RequestStatus.SUBMITTED);
+        assertThat(event.actor()).isSameAs(sam);
+    }
+
+    @Test
+    void startingWorkAnnouncesTheChangeWithTheStaffMemberAsActor() {
+        service.startWork(10L, "staff@campus.edu");
+
+        RequestStatusChangedEvent event = publishedEvent();
+        assertThat(event.from()).isEqualTo(RequestStatus.ASSIGNED);
+        assertThat(event.to()).isEqualTo(RequestStatus.IN_PROGRESS);
+        assertThat(event.actor()).isSameAs(staff);
+    }
+
+    @Test
+    void resolvingAnnouncesTheChangeWithTheRepairNotesAsRemarks() {
+        service.resolve(10L, "staff@campus.edu", "Network switch replaced");
+
+        RequestStatusChangedEvent event = publishedEvent();
+        assertThat(event.to()).isEqualTo(RequestStatus.RESOLVED);
+        assertThat(event.remarks()).isEqualTo("Network switch replaced");
+    }
+
+    @Test
+    void confirmingAnnouncesTheChangeWithTheRequesterAsActor() {
+        service.confirmResolution(10L, "sam@campus.edu");
+
+        RequestStatusChangedEvent event = publishedEvent();
+        assertThat(event.to()).isEqualTo(RequestStatus.CLOSED);
+        assertThat(event.actor()).isSameAs(sam);
+    }
+
+    @Test
+    void reportingAProblemAnnouncesTheReturnToSubmitted() {
+        service.reportProblem(10L, "sam@campus.edu");
+
+        RequestStatusChangedEvent event = publishedEvent();
+        assertThat(event.from()).isEqualTo(RequestStatus.RESOLVED);
+        assertThat(event.to()).isEqualTo(RequestStatus.SUBMITTED);
+    }
+
+    @Test
+    void aFailedTransitionAnnouncesNothing() {
+        when(lifecycleService.close(request))
+                .thenThrow(new InvalidStatusTransitionException(RequestStatus.ASSIGNED, "close"));
+
+        assertThatThrownBy(() -> service.confirmResolution(10L, "sam@campus.edu"))
+                .isInstanceOf(InvalidStatusTransitionException.class);
+
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 }

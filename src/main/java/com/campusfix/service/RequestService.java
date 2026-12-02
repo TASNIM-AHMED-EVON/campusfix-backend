@@ -2,6 +2,7 @@ package com.campusfix.service;
 
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -14,19 +15,23 @@ import com.campusfix.entity.Location;
 import com.campusfix.entity.ServiceRequest;
 import com.campusfix.entity.User;
 import com.campusfix.enums.RequestStatus;
+import com.campusfix.enums.RoleName;
 import com.campusfix.exception.ResourceNotFoundException;
 import com.campusfix.exception.UserNotFoundException;
 import com.campusfix.factory.RequestFactory;
+import com.campusfix.observer.RequestStatusChangedEvent;
 import com.campusfix.repository.CategoryRepository;
 import com.campusfix.repository.LocationRepository;
 import com.campusfix.repository.ServiceRequestRepository;
 import com.campusfix.repository.UserRepository;
+import com.campusfix.state.StatusTransition;
 
 import lombok.RequiredArgsConstructor;
 
 /**
  * Orchestrates creating and reading requests and moving them through their lifecycle.
- * Who may do what is decided here; the Factory, Strategy and State classes hold the other rules.
+ * Who may do what is decided here; the Factory, Strategy and State classes hold the other rules,
+ * and every change is announced as an event for the Observer classes (history, notifications).
  */
 @Service
 @RequiredArgsConstructor
@@ -39,6 +44,7 @@ public class RequestService {
     private final RequestFactory requestFactory;
     private final PriorityService priorityService;
     private final RequestLifecycleService lifecycleService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public RequestResponse create(String requesterEmail, CreateRequestDto dto) {
@@ -53,7 +59,9 @@ public class RequestService {
         ServiceRequest request = requestFactory.create(dto, requester, category, location);
         priorityService.applyPriority(request);
 
-        return RequestResponse.from(requestRepository.save(request));
+        ServiceRequest saved = requestRepository.save(request);
+        publish(saved, new StatusTransition(null, RequestStatus.SUBMITTED), requester, null);
+        return RequestResponse.from(saved);
     }
 
     /** Admins see every request (most urgent first), staff see what is assigned to them, users see their own. */
@@ -89,39 +97,55 @@ public class RequestService {
     @Transactional
     public RequestResponse startWork(Long id, String staffEmail) {
         ServiceRequest request = findRequest(id);
-        requireAssignedStaff(findUser(staffEmail), request);
+        User staff = findUser(staffEmail);
+        requireAssignedStaff(staff, request);
 
-        lifecycleService.startWork(request);
-        return RequestResponse.from(requestRepository.save(request));
+        StatusTransition transition = lifecycleService.startWork(request);
+        return saveAndPublish(request, transition, staff, null);
     }
 
     @Transactional
     public RequestResponse resolve(Long id, String staffEmail, String notes) {
         ServiceRequest request = findRequest(id);
-        requireAssignedStaff(findUser(staffEmail), request);
+        User staff = findUser(staffEmail);
+        requireAssignedStaff(staff, request);
 
-        lifecycleService.resolve(request, notes);
-        return RequestResponse.from(requestRepository.save(request));
+        StatusTransition transition = lifecycleService.resolve(request, notes);
+        return saveAndPublish(request, transition, staff, notes);
     }
 
     /** The requester confirms the repair, which closes the request. */
     @Transactional
     public RequestResponse confirmResolution(Long id, String requesterEmail) {
         ServiceRequest request = findRequest(id);
-        requireRequester(findUser(requesterEmail), request);
+        User requester = findUser(requesterEmail);
+        requireRequester(requester, request);
 
-        lifecycleService.close(request);
-        return RequestResponse.from(requestRepository.save(request));
+        StatusTransition transition = lifecycleService.close(request);
+        return saveAndPublish(request, transition, requester, null);
     }
 
     /** The requester says the problem is not fixed, which sends the request back to the admin. */
     @Transactional
     public RequestResponse reportProblem(Long id, String requesterEmail) {
         ServiceRequest request = findRequest(id);
-        requireRequester(findUser(requesterEmail), request);
+        User requester = findUser(requesterEmail);
+        requireRequester(requester, request);
 
-        lifecycleService.reopen(request);
-        return RequestResponse.from(requestRepository.save(request));
+        StatusTransition transition = lifecycleService.reopen(request);
+        return saveAndPublish(request, transition, requester, null);
+    }
+
+    private RequestResponse saveAndPublish(ServiceRequest request, StatusTransition transition,
+            User actor, String remarks) {
+        ServiceRequest saved = requestRepository.save(request);
+        publish(saved, transition, actor, remarks);
+        return RequestResponse.from(saved);
+    }
+
+    private void publish(ServiceRequest request, StatusTransition transition, User actor, String remarks) {
+        eventPublisher.publishEvent(
+                new RequestStatusChangedEvent(request, transition.from(), transition.to(), actor, remarks));
     }
 
     private User findUser(String email) {
@@ -150,7 +174,7 @@ public class RequestService {
     }
 
     private boolean isAdmin(User user) {
-        return user.getRole().getName() == com.campusfix.enums.RoleName.ADMIN;
+        return user.getRole().getName() == RoleName.ADMIN;
     }
 
     private boolean isRequester(User user, ServiceRequest request) {

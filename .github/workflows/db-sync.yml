@@ -1,0 +1,32 @@
+name: Database standby sync
+
+# Copies the primary database (Supabase) to the standby (Render Postgres) every 6 hours.
+# Scheduled runs only start from the default branch (main).
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: sync-standby
+    # Set the repository variable DB_SYNC_ENABLED to "false" after a failover so the standby is never overwritten
+    if: ${{ vars.DB_SYNC_ENABLED != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy primary to standby
+        env:
+          PRIMARY_DB_URL: ${{ secrets.PRIMARY_DB_URL }}
+          STANDBY_DB_URL: ${{ secrets.STANDBY_DB_URL }}
+          PG_VERSION: ${{ vars.PG_VERSION || '17' }}
+        run: bash ops/db/sync-standby.sh

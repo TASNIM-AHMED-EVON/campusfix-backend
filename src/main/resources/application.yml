@@ -51,3 +51,6 @@ app:
     url: ${STANDBY_DB_URL:}
     username: ${STANDBY_DB_USERNAME:}
     password: ${STANDBY_DB_PASSWORD:}
+  db:
+    # Milliseconds to wait for a database connection before giving up (or failing over)
+    connection-timeout-ms: ${DB_CONNECTION_TIMEOUT_MS:10000}

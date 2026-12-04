@@ -66,4 +66,51 @@ class DataSourceConfigTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spring.datasource.url");
     }
+
+    @Test
+    void aStandbyAddressInPostgresqlFormIsAcceptedAndConverted() throws IOException {
+        DataSource dataSource = config.dataSource(primaryOnly()
+                .withProperty("app.standby.url", "postgresql://standby-user:standby-pw@localhost:1/standby"));
+
+        assertThat(dataSource).isInstanceOf(FailoverDataSource.class);
+        close(dataSource);
+    }
+
+    @Test
+    void aBadStandbyAddressStopsTheApplicationWithoutShowingItsPassword() {
+        MockEnvironment environment = primaryOnly()
+                .withProperty("app.standby.url", "mysql://standby-user:standby-pw@localhost/standby");
+
+        assertThatThrownBy(() -> config.dataSource(environment))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("STANDBY_DB_URL")
+                .hasMessageNotContaining("standby-pw");
+    }
+
+    @Test
+    void aPrimaryAddressInPostgresqlFormIsAcceptedToo() throws IOException {
+        DataSource dataSource = config.dataSource(new MockEnvironment()
+                .withProperty("spring.datasource.url", "postgresql://app:secret@localhost:1/primary"));
+
+        assertThat(dataSource).isInstanceOf(HikariDataSource.class);
+        assertThat(((HikariDataSource) dataSource).getJdbcUrl()).isEqualTo("jdbc:postgresql://localhost:1/primary");
+        assertThat(((HikariDataSource) dataSource).getUsername()).isEqualTo("app");
+        close(dataSource);
+    }
+
+    @Test
+    void theConnectionTimeoutDefaultsToTenSeconds() throws IOException {
+        DataSource dataSource = config.dataSource(primaryOnly());
+
+        assertThat(((HikariDataSource) dataSource).getConnectionTimeout()).isEqualTo(10_000L);
+        close(dataSource);
+    }
+
+    @Test
+    void theConnectionTimeoutCanBeChanged() throws IOException {
+        DataSource dataSource = config.dataSource(primaryOnly().withProperty("app.db.connection-timeout-ms", "20000"));
+
+        assertThat(((HikariDataSource) dataSource).getConnectionTimeout()).isEqualTo(20_000L);
+        close(dataSource);
+    }
 }

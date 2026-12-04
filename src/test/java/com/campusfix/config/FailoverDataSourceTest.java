@@ -106,4 +106,26 @@ class FailoverDataSourceTest {
 
         verify((Closeable) closeableStandby).close();
     }
+
+    @Test
+    void rootCauseDescribesTheInnermostError() {
+        Exception unknownHost = new java.net.UnknownHostException("<host>.singapore-postgres.render.com");
+        Exception wrapped = new SQLException("The connection attempt failed.", unknownHost);
+        Exception top = new SQLException("pool - Connection is not available, request timed out after 5000ms", wrapped);
+
+        assertThat(FailoverDataSource.rootCause(top))
+                .isEqualTo("UnknownHostException: <host>.singapore-postgres.render.com");
+    }
+
+    @Test
+    void rootCauseOfAnErrorWithoutACauseIsTheErrorItself() {
+        assertThat(FailoverDataSource.rootCause(new SQLException("password authentication failed for user \"app\"")))
+                .isEqualTo("SQLException: password authentication failed for user \"app\"");
+    }
+
+    @Test
+    void rootCauseCopesWithAnErrorThatHasNoMessage() {
+        assertThat(FailoverDataSource.rootCause(new IllegalStateException()))
+                .isEqualTo("IllegalStateException: null");
+    }
 }

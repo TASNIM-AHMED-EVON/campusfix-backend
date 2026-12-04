@@ -56,12 +56,24 @@ public class FailoverDataSource extends AbstractDataSource implements Closeable 
                 return source.open(primary);
             } catch (SQLException ex) {
                 if (usingStandby.compareAndSet(false, true)) {
-                    log.error("The primary database is unreachable ({}). Switching to the standby database "
-                            + "until the application is restarted.", ex.getMessage());
+                    log.error("The primary database is unreachable ({}). Root cause: {}. Switching to the "
+                            + "standby database until the application is restarted.", ex.getMessage(), rootCause(ex));
                 }
             }
         }
         return source.open(standby);
+    }
+
+    /**
+     * The connection pool only reports "request timed out"; the real reason (unknown host, wrong password,
+     * refused connection) sits at the bottom of the cause chain. Passwords never appear in these messages.
+     */
+    static String rootCause(Throwable error) {
+        Throwable root = error;
+        for (int depth = 0; depth < 10 && root.getCause() != null && root.getCause() != root; depth++) {
+            root = root.getCause();
+        }
+        return root.getClass().getSimpleName() + ": " + root.getMessage();
     }
 
     /** Closes both connection pools when the application shuts down. */

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.context.TestPropertySource;
 
@@ -12,6 +13,9 @@ import org.springframework.test.context.TestPropertySource;
  * Checks the Prometheus endpoint of the running application, with the endpoint exposed the way
  * docker-compose.yml does it. Everything Prometheus and the Grafana dashboard rely on must be in the output.
  */
+// Spring Boot switches metrics export off in @SpringBootTest, so no Prometheus registry (and no endpoint) would exist.
+// This annotation turns it back on, as it is in the running application.
+@AutoConfigureObservability
 @TestPropertySource(properties = "management.endpoints.web.exposure.include=health,info,prometheus")
 class MetricsIntegrationTest extends IntegrationTestBase {
 

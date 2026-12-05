@@ -1,5 +1,10 @@
 package com.campusfix.service;
 
+import static org.mockito.Mockito.inOrder;
+import org.mockito.InOrder;
+import com.campusfix.repository.StatusHistoryRepository;
+import com.campusfix.repository.NotificationRepository;
+import com.campusfix.repository.AssignmentRepository;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -57,6 +62,12 @@ class RequestServiceTest {
     private CategoryRepository categoryRepository;
     @Mock
     private LocationRepository locationRepository;
+    @Mock
+    private StatusHistoryRepository statusHistoryRepository;
+    @Mock
+    private NotificationRepository notificationRepository;
+    @Mock
+    private AssignmentRepository assignmentRepository;
     @Mock
     private RequestFactory requestFactory;
     @Mock
@@ -388,5 +399,128 @@ class RequestServiceTest {
                 .isInstanceOf(InvalidStatusTransitionException.class);
 
         verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    // ---------- update ----------
+
+    @Test
+    void theRequesterCanEditASubmittedRequestAndItsPriorityIsRecalculated() {
+        request.setStatus(RequestStatus.SUBMITTED);
+        CreateRequestDto dto = createDto("2", "Lab 2");
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(network));
+        when(locationRepository.findFirstByBuildingIgnoreCaseAndFloorIgnoreCaseAndRoomIgnoreCase(
+                "CSE Building", "2", "Lab 2")).thenReturn(Optional.of(lab));
+
+        RequestResponse response = service.update(10L, "sam@campus.edu", dto);
+
+        verify(requestFactory).update(request, dto, network, lab);
+        verify(priorityService).applyPriority(request);
+        verify(requestRepository).save(request);
+        assertThat(response.id()).isEqualTo(10L);
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void onlyTheRequesterCanEditTheirRequest() {
+        request.setStatus(RequestStatus.SUBMITTED);
+
+        assertThatThrownBy(() -> service.update(10L, "other@campus.edu", createDto("2", "Lab 2")))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verifyNoInteractions(requestFactory);
+    }
+
+    @Test
+    void anAdminCannotEditSomeoneElsesRequest() {
+        request.setStatus(RequestStatus.SUBMITTED);
+
+        assertThatThrownBy(() -> service.update(10L, "admin@campus.edu", createDto("2", "Lab 2")))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aRequestCannotBeEditedOnceItIsAssigned() {
+        assertThatThrownBy(() -> service.update(10L, "sam@campus.edu", createDto("2", "Lab 2")))
+                .isInstanceOf(InvalidStatusTransitionException.class)
+                .hasMessageContaining("edit");
+
+        verifyNoInteractions(requestFactory);
+        verify(requestRepository, never()).save(any(ServiceRequest.class));
+    }
+
+    @Test
+    void editingToAnInactiveCategoryIsRejected() {
+        request.setStatus(RequestStatus.SUBMITTED);
+        network.setActive(false);
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(network));
+
+        assertThatThrownBy(() -> service.update(10L, "sam@campus.edu", createDto("2", "Lab 2")))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void editingAnUnknownRequestIsNotFound() {
+        when(requestRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.update(99L, "sam@campus.edu", createDto("2", "Lab 2")))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    // ---------- delete ----------
+
+    @Test
+    void theRequesterCanWithdrawASubmittedRequestAndItsRelatedRowsAreRemovedFirst() {
+        request.setStatus(RequestStatus.SUBMITTED);
+
+        service.delete(10L, "sam@campus.edu");
+
+        InOrder order = inOrder(statusHistoryRepository, notificationRepository, assignmentRepository, requestRepository);
+        order.verify(statusHistoryRepository).deleteByRequestId(10L);
+        order.verify(notificationRepository).deleteByRequestId(10L);
+        order.verify(assignmentRepository).deleteByRequestId(10L);
+        order.verify(requestRepository).delete(request);
+    }
+
+    @Test
+    void aRequesterCannotDeleteARequestThatIsAlreadyAssigned() {
+        assertThatThrownBy(() -> service.delete(10L, "sam@campus.edu"))
+                .isInstanceOf(InvalidStatusTransitionException.class)
+                .hasMessageContaining("delete");
+
+        verify(requestRepository, never()).delete(any(ServiceRequest.class));
+    }
+
+    @Test
+    void anotherUserCannotDeleteTheRequest() {
+        request.setStatus(RequestStatus.SUBMITTED);
+
+        assertThatThrownBy(() -> service.delete(10L, "other@campus.edu"))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(requestRepository, never()).delete(any(ServiceRequest.class));
+    }
+
+    @Test
+    void assignedStaffCannotDeleteTheRequest() {
+        assertThatThrownBy(() -> service.delete(10L, "staff@campus.edu"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void anAdminCanDeleteARequestInAnyStatus() {
+        service.delete(10L, "admin@campus.edu");
+
+        verify(statusHistoryRepository).deleteByRequestId(10L);
+        verify(notificationRepository).deleteByRequestId(10L);
+        verify(assignmentRepository).deleteByRequestId(10L);
+        verify(requestRepository).delete(request);
+    }
+
+    @Test
+    void deletingAnUnknownRequestIsNotFound() {
+        when(requestRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.delete(99L, "admin@campus.edu"))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 }

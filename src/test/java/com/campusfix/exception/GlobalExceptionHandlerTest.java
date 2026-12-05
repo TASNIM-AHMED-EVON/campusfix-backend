@@ -30,4 +30,22 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody().message()).contains("Resolution notes");
     }
+
+    @Test
+    void aDuplicateResourceIsAConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleDuplicateResource(
+                new DuplicateResourceException("Category already exists: HVAC"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().message()).contains("HVAC");
+    }
+
+    @Test
+    void aResourceThatIsStillInUseIsAConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleResourceInUse(
+                new ResourceInUseException("Location is used by existing requests"));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().status()).isEqualTo(409);
+    }
 }

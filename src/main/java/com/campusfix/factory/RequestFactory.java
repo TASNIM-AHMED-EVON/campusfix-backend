@@ -42,17 +42,28 @@ public class RequestFactory {
     }
 
     public ServiceRequest create(CreateRequestDto dto, User requester, Category category, Location location) {
-        CategoryRequestRule rule = rulesByCategory.getOrDefault(
-                category.getName().toUpperCase(Locale.ROOT), NO_ADJUSTMENT);
-
         return ServiceRequest.builder()
                 .requester(requester)
                 .category(category)
                 .location(location)
                 .title(dto.title().trim())
                 .description(dto.description().trim())
-                .severity(rule.adjustSeverity(dto.severity(), dto.affectedPeople()))
+                .severity(ruleFor(category).adjustSeverity(dto.severity(), dto.affectedPeople()))
                 .affectedPeople(dto.affectedPeople())
                 .build();
+    }
+
+    /** Applies edited details to an existing request, using the same category rule as creation. */
+    public void update(ServiceRequest request, CreateRequestDto dto, Category category, Location location) {
+        request.setCategory(category);
+        request.setLocation(location);
+        request.setTitle(dto.title().trim());
+        request.setDescription(dto.description().trim());
+        request.setSeverity(ruleFor(category).adjustSeverity(dto.severity(), dto.affectedPeople()));
+        request.setAffectedPeople(dto.affectedPeople());
+    }
+
+    private CategoryRequestRule ruleFor(Category category) {
+        return rulesByCategory.getOrDefault(category.getName().toUpperCase(Locale.ROOT), NO_ADJUSTMENT);
     }
 }

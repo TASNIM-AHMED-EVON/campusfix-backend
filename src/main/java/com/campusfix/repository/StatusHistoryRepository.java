@@ -9,4 +9,6 @@ import com.campusfix.entity.StatusHistory;
 public interface StatusHistoryRepository extends JpaRepository<StatusHistory, Long> {
 
     List<StatusHistory> findByRequestIdOrderByChangedAtAsc(Long requestId);
+
+    void deleteByRequestId(Long requestId);
 }

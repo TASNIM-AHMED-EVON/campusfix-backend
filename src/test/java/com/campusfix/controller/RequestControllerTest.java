@@ -1,5 +1,7 @@
 package com.campusfix.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -228,5 +230,94 @@ class RequestControllerTest {
         mockMvc.perform(post("/api/requests/10/reopen"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUBMITTED"));
+    }
+
+    // ---------- update and delete ----------
+
+    @Test
+    void editingARequestWithoutATokenIsUnauthorized() throws Exception {
+        mockMvc.perform(put("/api/requests/10").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "sam@campus.edu", roles = "USER")
+    void theRequesterCanEditARequest() throws Exception {
+        when(requestService.update(eq(10L), eq("sam@campus.edu"), any())).thenReturn(response(RequestStatus.SUBMITTED));
+
+        mockMvc.perform(put("/api/requests/10").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(10));
+    }
+
+    @Test
+    @WithMockUser(username = "sam@campus.edu", roles = "USER")
+    void editingWithAMissingTitleIsRejected() throws Exception {
+        String body = VALID_BODY.replace("\"title\":\"Wi-Fi down\",", "");
+
+        mockMvc.perform(put("/api/requests/10").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(requestService);
+    }
+
+    @Test
+    @WithMockUser(username = "sam@campus.edu", roles = "USER")
+    void editingAnAssignedRequestIsAConflict() throws Exception {
+        when(requestService.update(eq(10L), eq("sam@campus.edu"), any()))
+                .thenThrow(new InvalidStatusTransitionException(RequestStatus.ASSIGNED, "edit"));
+
+        mockMvc.perform(put("/api/requests/10").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @WithMockUser(username = "other@campus.edu", roles = "USER")
+    void editingSomeoneElsesRequestIsForbidden() throws Exception {
+        when(requestService.update(eq(10L), eq("other@campus.edu"), any()))
+                .thenThrow(new AccessDeniedException("not yours"));
+
+        mockMvc.perform(put("/api/requests/10").contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deletingARequestWithoutATokenIsUnauthorized() throws Exception {
+        mockMvc.perform(delete("/api/requests/10")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "sam@campus.edu", roles = "USER")
+    void theRequesterCanWithdrawARequest() throws Exception {
+        mockMvc.perform(delete("/api/requests/10")).andExpect(status().isNoContent());
+
+        verify(requestService).delete(10L, "sam@campus.edu");
+    }
+
+    @Test
+    @WithMockUser(username = "sam@campus.edu", roles = "USER")
+    void deletingARequestInTheWrongStatusIsAConflict() throws Exception {
+        org.mockito.Mockito.doThrow(new InvalidStatusTransitionException(RequestStatus.IN_PROGRESS, "delete"))
+                .when(requestService).delete(10L, "sam@campus.edu");
+
+        mockMvc.perform(delete("/api/requests/10")).andExpect(status().isConflict());
+    }
+
+    @Test
+    @WithMockUser(username = "other@campus.edu", roles = "USER")
+    void deletingSomeoneElsesRequestIsForbidden() throws Exception {
+        org.mockito.Mockito.doThrow(new AccessDeniedException("not yours"))
+                .when(requestService).delete(10L, "other@campus.edu");
+
+        mockMvc.perform(delete("/api/requests/10")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@campus.edu", roles = "ADMIN")
+    void deletingAnUnknownRequestIsNotFound() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceNotFoundException("Request not found: 99"))
+                .when(requestService).delete(99L, "admin@campus.edu");
+
+        mockMvc.perform(delete("/api/requests/99")).andExpect(status().isNotFound());
     }
 }

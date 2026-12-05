@@ -16,13 +16,17 @@ import com.campusfix.entity.ServiceRequest;
 import com.campusfix.entity.User;
 import com.campusfix.enums.RequestStatus;
 import com.campusfix.enums.RoleName;
+import com.campusfix.exception.InvalidStatusTransitionException;
 import com.campusfix.exception.ResourceNotFoundException;
 import com.campusfix.exception.UserNotFoundException;
 import com.campusfix.factory.RequestFactory;
 import com.campusfix.observer.RequestStatusChangedEvent;
+import com.campusfix.repository.AssignmentRepository;
 import com.campusfix.repository.CategoryRepository;
 import com.campusfix.repository.LocationRepository;
+import com.campusfix.repository.NotificationRepository;
 import com.campusfix.repository.ServiceRequestRepository;
+import com.campusfix.repository.StatusHistoryRepository;
 import com.campusfix.repository.UserRepository;
 import com.campusfix.state.StatusTransition;
 
@@ -41,6 +45,9 @@ public class RequestService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final LocationRepository locationRepository;
+    private final StatusHistoryRepository statusHistoryRepository;
+    private final NotificationRepository notificationRepository;
+    private final AssignmentRepository assignmentRepository;
     private final RequestFactory requestFactory;
     private final PriorityService priorityService;
     private final RequestLifecycleService lifecycleService;
@@ -92,6 +99,48 @@ public class RequestService {
             throw new AccessDeniedException("You cannot view this request");
         }
         return RequestResponse.from(request);
+    }
+
+    /** The requester can correct their request until an admin assigns it; the priority is recalculated. */
+    @Transactional
+    public RequestResponse update(Long id, String requesterEmail, CreateRequestDto dto) {
+        ServiceRequest request = findRequest(id);
+        User requester = findUser(requesterEmail);
+        requireRequester(requester, request);
+        if (request.getStatus() != RequestStatus.SUBMITTED) {
+            throw new InvalidStatusTransitionException(request.getStatus(), "edit");
+        }
+
+        Category category = categoryRepository.findById(dto.categoryId())
+                .filter(Category::isActive)
+                .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + dto.categoryId()));
+        Location location = findOrCreateLocation(dto);
+
+        requestFactory.update(request, dto, category, location);
+        priorityService.applyPriority(request);
+        return RequestResponse.from(requestRepository.save(request));
+    }
+
+    /**
+     * Deletes a request together with its history, notifications and assignments.
+     * A requester may withdraw their own request only while it is still SUBMITTED; an admin may delete any request.
+     */
+    @Transactional
+    public void delete(Long id, String email) {
+        ServiceRequest request = findRequest(id);
+        User user = findUser(email);
+
+        if (!isAdmin(user)) {
+            requireRequester(user, request);
+            if (request.getStatus() != RequestStatus.SUBMITTED) {
+                throw new InvalidStatusTransitionException(request.getStatus(), "delete");
+            }
+        }
+
+        statusHistoryRepository.deleteByRequestId(id);
+        notificationRepository.deleteByRequestId(id);
+        assignmentRepository.deleteByRequestId(id);
+        requestRepository.delete(request);
     }
 
     @Transactional

@@ -33,6 +33,15 @@ jobs:
       - name: Build and run all tests
         run: mvn -B verify
 
+      # The integration tests skip themselves when Docker is missing, so make sure they really ran
+      - name: Check the PostgreSQL integration tests ran
+        run: |
+          ls target/surefire-reports/*IntegrationTest.txt
+          if grep -h "Tests run" target/surefire-reports/*IntegrationTest.txt | grep -v "Skipped: 0"; then
+            echo "::error::Some integration tests were skipped. Is Docker available on the runner?"
+            exit 1
+          fi
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4

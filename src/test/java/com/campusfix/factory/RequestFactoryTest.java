@@ -95,4 +95,22 @@ class RequestFactoryTest {
     void categoriesWithoutARuleKeepTheRequestedSeverity() {
         assertThat(build("CLEANLINESS", Severity.LOW, 45).getSeverity()).isEqualTo(Severity.LOW);
     }
+
+    @Test
+    void updateReplacesTheDetailsAndAppliesTheCategoryRuleAgain() {
+        ServiceRequest request = build("FURNITURE", Severity.LOW, 3);
+        Category electrical = Category.builder().id(2L).name("ELECTRICAL").build();
+        Location otherLocation = Location.builder().id(2L).building("Library").floor("1").room("Hall").build();
+
+        factory.update(request, dto(Severity.LOW, 2), electrical, otherLocation);
+
+        assertThat(request.getCategory()).isSameAs(electrical);
+        assertThat(request.getLocation()).isSameAs(otherLocation);
+        assertThat(request.getTitle()).isEqualTo("Broken socket");
+        assertThat(request.getAffectedPeople()).isEqualTo(2);
+        // ELECTRICAL raises LOW to MEDIUM, exactly as it does when a request is created
+        assertThat(request.getSeverity()).isEqualTo(Severity.MEDIUM);
+        assertThat(request.getRequester()).isSameAs(requester);
+        assertThat(request.getStatus()).isEqualTo(RequestStatus.SUBMITTED);
+    }
 }

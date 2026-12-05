@@ -1,5 +1,11 @@
 package com.campusfix.service;
 
+import com.campusfix.repository.CategoryRepository;
+import com.campusfix.exception.ResourceNotFoundException;
+import com.campusfix.exception.InvalidRequestException;
+import com.campusfix.entity.Category;
+import com.campusfix.dto.CategoryResponse;
+import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,6 +51,8 @@ class StaffServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private ServiceRequestRepository requestRepository;
+    @Mock
+    private CategoryRepository categoryRepository;
 
     @InjectMocks
     private StaffService service;
@@ -113,9 +121,113 @@ class StaffServiceTest {
                 ServiceRequest.builder().status(RequestStatus.CLOSED).build()));
         when(requestRepository.findByAssignedStaffIdOrderByCreatedAtDesc(8L)).thenReturn(List.of());
 
-        List<StaffResponse> result = service.listActiveStaff();
+        List<StaffResponse> result = service.listActiveStaff(null);
 
         assertThat(result).extracting(StaffResponse::openRequests).containsExactly(2L, 0L);
         assertThat(result).extracting(StaffResponse::name).containsExactly("Busy", "Free");
+    }
+
+    private final Category network = Category.builder().id(3L).name("NETWORK").build();
+    private final Category plumbing = Category.builder().id(2L).name("PLUMBING").build();
+
+    private User staffMember(long id, String name) {
+        return User.builder().id(id).name(name).email(name.toLowerCase() + "@campus.edu").password("H")
+                .role(maintenanceRole).build();
+    }
+
+    @Test
+    void listCanBeFilteredToTheSpecialistsOfOneCategory() {
+        User networkExpert = staffMember(7L, "Net");
+        networkExpert.getSpecialties().add(network);
+        User plumber = staffMember(8L, "Plumb");
+        plumber.getSpecialties().add(plumbing);
+        when(userRepository.findByRoleNameAndActiveTrue(RoleName.MAINTENANCE)).thenReturn(List.of(networkExpert, plumber));
+        when(requestRepository.findByAssignedStaffIdOrderByCreatedAtDesc(7L)).thenReturn(List.of());
+
+        List<StaffResponse> result = service.listActiveStaff(3L);
+
+        assertThat(result).extracting(StaffResponse::name).containsExactly("Net");
+        assertThat(result.get(0).specialties()).extracting(CategoryResponse::name).containsExactly("NETWORK");
+    }
+
+    @Test
+    void listShowsEachStaffMembersSpecialtiesInAlphabeticalOrder() {
+        User both = staffMember(7L, "Both");
+        both.getSpecialties().add(plumbing);
+        both.getSpecialties().add(network);
+        when(userRepository.findByRoleNameAndActiveTrue(RoleName.MAINTENANCE)).thenReturn(List.of(both));
+        when(requestRepository.findByAssignedStaffIdOrderByCreatedAtDesc(7L)).thenReturn(List.of());
+
+        List<StaffResponse> result = service.listActiveStaff(null);
+
+        assertThat(result.get(0).specialties()).extracting(CategoryResponse::name).containsExactly("NETWORK", "PLUMBING");
+    }
+
+    @Test
+    void getSpecialtiesReturnsTheCategoriesOfTheStaffMember() {
+        User staff = staffMember(7L, "Net");
+        staff.getSpecialties().add(network);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(staff));
+
+        assertThat(service.getSpecialties(7L)).extracting(CategoryResponse::name).containsExactly("NETWORK");
+    }
+
+    @Test
+    void replaceSpecialtiesSwapsTheWholeSet() {
+        User staff = staffMember(7L, "Net");
+        staff.getSpecialties().add(plumbing);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(staff));
+        when(categoryRepository.findAllById(Set.of(3L))).thenReturn(List.of(network));
+        when(userRepository.save(staff)).thenReturn(staff);
+        when(requestRepository.findByAssignedStaffIdOrderByCreatedAtDesc(7L)).thenReturn(List.of());
+
+        StaffResponse response = service.replaceSpecialties(7L, Set.of(3L));
+
+        assertThat(staff.getSpecialties()).containsExactly(network);
+        assertThat(response.specialties()).extracting(CategoryResponse::name).containsExactly("NETWORK");
+    }
+
+    @Test
+    void replaceSpecialtiesWithAnEmptySetClearsThem() {
+        User staff = staffMember(7L, "Net");
+        staff.getSpecialties().add(network);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(staff));
+        when(categoryRepository.findAllById(Set.of())).thenReturn(List.of());
+        when(userRepository.save(staff)).thenReturn(staff);
+        when(requestRepository.findByAssignedStaffIdOrderByCreatedAtDesc(7L)).thenReturn(List.of());
+
+        service.replaceSpecialties(7L, Set.of());
+
+        assertThat(staff.getSpecialties()).isEmpty();
+    }
+
+    @Test
+    void replaceSpecialtiesRejectsAnUnknownCategory() {
+        User staff = staffMember(7L, "Net");
+        when(userRepository.findById(7L)).thenReturn(Optional.of(staff));
+        when(categoryRepository.findAllById(Set.of(3L, 99L))).thenReturn(List.of(network));
+
+        assertThatThrownBy(() -> service.replaceSpecialties(7L, Set.of(3L, 99L)))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("99");
+
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    void specialtiesCanOnlyBeSetOnMaintenanceStaff() {
+        User plainUser = User.builder().id(1L).name("Sam").email("sam@campus.edu").password("H")
+                .role(Role.builder().id(1L).name(RoleName.USER).build()).build();
+        when(userRepository.findById(1L)).thenReturn(Optional.of(plainUser));
+
+        assertThatThrownBy(() -> service.replaceSpecialties(1L, Set.of(3L)))
+                .isInstanceOf(InvalidRequestException.class);
+    }
+
+    @Test
+    void specialtiesOfAnUnknownStaffMemberAreNotFound() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getSpecialties(99L)).isInstanceOf(ResourceNotFoundException.class);
     }
 }

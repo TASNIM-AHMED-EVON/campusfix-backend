@@ -33,6 +33,14 @@ management:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      # Added to every metric so a dashboard can tell applications apart
+      application: ${spring.application.name}
+    distribution:
+      # Buckets for request latency, needed for the p95/p99 panels in Grafana
+      percentiles-histogram:
+        http.server.requests: true
 
 app:
   jwt:

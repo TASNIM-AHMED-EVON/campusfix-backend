@@ -37,9 +37,50 @@ services:
       STANDBY_DB_URL: ${STANDBY_DB_URL:-}
       STANDBY_DB_USERNAME: ${STANDBY_DB_USERNAME:-}
       STANDBY_DB_PASSWORD: ${STANDBY_DB_PASSWORD:-}
+      # Lets Prometheus read /actuator/prometheus. Production (Render) does not set this, so the endpoint stays hidden there.
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
     ports:
       - "8081:8080"
     restart: unless-stopped
 
+  # ---------- Monitoring: docker compose --profile monitoring up -d ----------
+  # Not started by a plain "docker compose up". See docs/monitoring.md.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: campusfix-prometheus
+    profiles: ["monitoring"]
+    depends_on:
+      - app
+    volumes:
+      - ./ops/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "9090:9090"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: campusfix-grafana
+    profiles: ["monitoring"]
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/campusfix.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./ops/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
 volumes:
   pgdata:
+  prometheus-data:
+  grafana-data:

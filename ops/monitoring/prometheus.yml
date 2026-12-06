@@ -1,0 +1,11 @@
+# Prometheus configuration for the local docker compose "monitoring" profile.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: campusfix
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # "app" is the service name in docker-compose.yml, and 8080 is its port inside the compose network
+      - targets: ["app:8080"]

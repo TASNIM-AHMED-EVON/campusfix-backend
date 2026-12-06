@@ -16,7 +16,7 @@ class DatabaseSchemaIntegrationTest extends IntegrationTestBase {
         List<String> versions = jdbcTemplate.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class);
 
-        assertThat(versions).contains("1", "2", "3", "4");
+        assertThat(versions).contains("1", "2", "3", "4", "5");
     }
 
     @Test
@@ -25,7 +25,7 @@ class DatabaseSchemaIntegrationTest extends IntegrationTestBase {
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'", String.class);
 
         assertThat(tables).contains("roles", "users", "categories", "locations", "service_requests",
-                "assignments", "status_history", "notifications", "staff_specialties");
+                "assignments", "status_history", "notifications", "staff_specialties", "feedback");
     }
 
     @Test

@@ -149,7 +149,7 @@ class AnalyticsServiceTest {
                 row(7L, "Rafi", RequestStatus.RESOLVED, 1L),
                 row(7L, "Rafi", RequestStatus.CLOSED, 3L),
                 row(8L, "Tania", RequestStatus.CLOSED, 5L)));
-        when(feedbackRepository.ratingByStaff()).thenReturn(List.of(row(8L, 4.5, 2L)));
+        when(feedbackRepository.ratingByStaff()).thenReturn(List.<Object[]>of(row(8L, 4.5, 2L)));
         when(requestRepository.averageResolutionSeconds()).thenReturn(null);
         when(feedbackRepository.averageRating()).thenReturn(null);
 

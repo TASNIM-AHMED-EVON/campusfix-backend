@@ -492,6 +492,6 @@ campusfix-backend/
 
 | Member | Responsibility |
 |---|---|
-| _name_ | _fill in_ |
-| _name_ | _fill in_ |
-| _name_ | _fill in_ |
+| _name_ | Tasnim Ahmed Evon |
+| _name_ | S. M. Sanim |
+| _name_ | Muntasir Muhammad |

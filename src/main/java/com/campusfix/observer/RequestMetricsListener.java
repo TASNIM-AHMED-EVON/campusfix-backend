@@ -17,7 +17,7 @@ import lombok.RequiredArgsConstructor;
 /**
  * Observer that turns request events into Prometheus metrics:
  * <ul>
- *   <li>campusfix_requests_created_total (per category)</li>
+ *   <li>campusfix_requests_submitted_total (per category)</li>
  *   <li>campusfix_requests_transitions_total (per from/to status)</li>
  *   <li>campusfix_requests_resolution_time_seconds (time from submission to RESOLVED)</li>
  * </ul>
@@ -35,7 +35,9 @@ public class RequestMetricsListener {
         ServiceRequest request = event.request();
 
         if (event.from() == null) {
-            Counter.builder("campusfix.requests.created")
+            // Not named "...created": the Prometheus client reserves the suffixes _created, _total, _bucket and _info
+            // and strips them from metric names, so "campusfix.requests.created" would be exported as campusfix_requests_total.
+            Counter.builder("campusfix.requests.submitted")
                     .description("Maintenance requests submitted")
                     .tag("category", categoryName(request))
                     .register(registry)

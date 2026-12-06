@@ -113,7 +113,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(campusfix_requests_created_total{application=\"campusfix-backend\"}) or vector(0)",
+          "expr": "sum(campusfix_requests_submitted_total{application=\"campusfix-backend\"}) or vector(0)",
           "refId": "A",
           "instant": true
         }
@@ -693,7 +693,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (category) (increase(campusfix_requests_created_total{application=\"campusfix-backend\"}[5m]))",
+          "expr": "sum by (category) (increase(campusfix_requests_submitted_total{application=\"campusfix-backend\"}[5m]))",
           "legendFormat": "{{category}}",
           "refId": "A"
         }

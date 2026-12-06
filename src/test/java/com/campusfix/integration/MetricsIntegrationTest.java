@@ -46,7 +46,7 @@ class MetricsIntegrationTest extends IntegrationTestBase {
 
         String metrics = scrape();
 
-        assertThat(metrics).contains("campusfix_requests_created_total{application=\"campusfix-backend\",category=\"NETWORK\"}");
+        assertThat(metrics).contains("campusfix_requests_submitted_total{application=\"campusfix-backend\",category=\"NETWORK\"}");
         assertThat(metrics).contains("campusfix_requests_transitions_total");
         assertThat(metrics).contains("from=\"ASSIGNED\"");
         assertThat(metrics).contains("campusfix_requests_resolution_time_seconds_count");

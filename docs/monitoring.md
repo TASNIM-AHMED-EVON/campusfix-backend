@@ -39,7 +39,7 @@ The script registers a demo user, creates requests in random categories, and (wh
 | Panel | Metric | What it tells you |
 |---|---|---|
 | Application | `up` | Prometheus can reach the app |
-| Requests created | `campusfix_requests_created_total` | Business metric: maintenance requests submitted |
+| Requests created | `campusfix_requests_submitted_total` | Business metric: maintenance requests submitted |
 | Open requests | `campusfix_requests_by_status` | Requests not closed yet |
 | Avg resolution time | `campusfix_requests_resolution_time_seconds` | Time from submission until resolved |
 | Server errors | `http_server_requests_seconds_count{outcome="SERVER_ERROR"}` | HTTP 5xx in the last 5 minutes |
@@ -47,7 +47,7 @@ The script registers a demo user, creates requests in random categories, and (wh
 | Latency p50 / p95 / p99 | `http_server_requests_seconds_bucket` | How long requests take |
 | Errors | same, `CLIENT_ERROR` and `SERVER_ERROR` | 4xx (caller mistakes) against 5xx (server failures) |
 | Slowest endpoints | same, grouped by `uri` | Where to look when latency grows |
-| Requests created per category | `campusfix_requests_created_total{category}` | Which kind of problem is reported most |
+| Requests created per category | `campusfix_requests_submitted_total{category}` | Which kind of problem is reported most |
 | Requests by status | `campusfix_requests_by_status` | The lifecycle backlog right now |
 | Status changes | `campusfix_requests_transitions_total` | Work moving through the lifecycle |
 | JVM heap memory | `jvm_memory_*_bytes{area="heap"}` | Memory use |
@@ -70,7 +70,7 @@ The script registers a demo user, creates requests in random categories, and (wh
 
 1. `docker compose --profile monitoring ps` shows `prometheus` and `grafana` running.
 2. Prometheus -> Status -> Targets: the `campusfix` target is **UP**.
-3. In the Prometheus query box, `campusfix_requests_created_total` returns data after you create a request.
+3. In the Prometheus query box, `campusfix_requests_submitted_total` returns data after you create a request.
 4. The Grafana dashboard panels fill in within about 30 seconds of running the traffic script.
 
 ## Troubleshooting

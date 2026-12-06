@@ -34,7 +34,7 @@ class RequestMetricsListenerTest {
     }
 
     private double created(String category) {
-        return registry.get("campusfix.requests.created").tag("category", category).counter().count();
+        return registry.get("campusfix.requests.submitted").tag("category", category).counter().count();
     }
 
     @Test

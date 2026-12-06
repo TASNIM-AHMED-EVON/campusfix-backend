@@ -36,6 +36,14 @@ class SecurityIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void metricsAreNotExposedUnlessTheEndpointIsSwitchedOn() throws Exception {
+        // The default configuration (production) exposes only health and info, so the metrics are not reachable
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/actuator/prometheus"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isNotFound());
+        get("/actuator/env", null, 401);
+    }
+
+    @Test
     void registrationCreatesANormalUserAndRejectsBadOrDuplicateData() throws Exception {
         String email = unique("new") + "@integration.test";
         Map<String, Object> body = Map.of("name", "New User", "email", email, "password", PASSWORD);

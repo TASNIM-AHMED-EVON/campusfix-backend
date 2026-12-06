@@ -181,6 +181,16 @@ public abstract class IntegrationTestBase {
         return post("/api/requests", token, requestBody(categoryId, building), 201);
     }
 
+    /** Takes a new request through the whole lifecycle until it is CLOSED and returns its id. */
+    protected long createClosedRequest(TestUser requester, TestUser staff, String categoryName) throws Exception {
+        long id = createRequest(requester.token(), seededCategoryId(categoryName), unique("Block")).get("id").asLong();
+        put("/api/requests/" + id + "/assign", adminToken(), Map.of("staffId", staff.id()), 200);
+        post("/api/requests/" + id + "/start", staff.token(), null, 200);
+        post("/api/requests/" + id + "/resolve", staff.token(), Map.of("notes", "Fixed"), 200);
+        post("/api/requests/" + id + "/confirm", requester.token(), null, 200);
+        return id;
+    }
+
     protected long countWhere(String table, String column, long value) {
         Long count = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM " + table + " WHERE " + column + " = ?", Long.class, value);
